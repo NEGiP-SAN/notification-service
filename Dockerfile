@@ -17,7 +17,7 @@ COPY pyproject.toml uv.lock .
 RUN uv sync --locked --no-install-project --no-dev
 
 # Copy and install the project
-COPY /app .
+COPY /app ./app
 RUN uv sync --locked --no-dev
 
 
