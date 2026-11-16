@@ -1,87 +1,46 @@
 # Notification Microservice
 
-A backend notification microservice built with **FastAPI** that manages notification creation, persistence, and asynchronous delivery through multiple notification channels.
-
-The service uses **PostgreSQL** for persistent storage and **Redis + Celery** for background task processing, allowing notification delivery to happen independently of incoming API requests.
+A backend notification microservice built with **FastAPI** that handles notification creation, persistence, and asynchronous delivery using **PostgreSQL, Redis, and Celery**.
 
 ## Features
 
-- **Notification Management:** Create and manage notifications through REST APIs.
-- **Asynchronous Delivery:** Process notification delivery in the background using Celery workers.
-- **Email Notifications:** Deliver notifications through an email provider using a modular channel-based architecture.
-- **Persistent Storage:** Store notification records and delivery statuses in PostgreSQL.
-- **Background Task Queue:** Use Redis as the Celery message broker.
-- **Retry Mechanism:** Automatically retry failed background tasks.
-- **Database Migrations:** Manage database schema changes using Alembic.
-- **Input Validation:** Validate API requests and responses using Pydantic.
-- **Automated Testing:** Test application logic, database operations, API endpoints, and notification delivery.
+- Create and manage notifications through REST APIs.
+- Send emails asynchronously using Celery workers.
+- Store notification records and delivery statuses in PostgreSQL.
+- Retry failed background tasks.
+- Support a modular, channel-based delivery architecture.
+- Manage database migrations with Alembic.
+- Validate requests and responses using Pydantic.
+- Automated testing with Pytest.
 
 ## Tech Stack
 
 | Technology | Purpose |
 |---|---|
-| Python | Core programming language |
+| Python | Programming language |
 | FastAPI | REST API framework |
-| PostgreSQL | Persistent database |
+| PostgreSQL | Database |
 | SQLAlchemy | Asynchronous ORM |
 | Alembic | Database migrations |
-| Pydantic | Data validation and settings |
+| Pydantic | Data validation |
 | Redis | Message broker |
 | Celery | Background task processing |
-| aiosmtplib | Email delivery |
+| aiosmtplib | Asynchronous SMTP email delivery |
 | Pytest | Automated testing |
 | uv | Dependency management |
 
 ## Architecture
 
-The application separates notification management from notification delivery.
+The application separates API requests from notification delivery.
 
-When a client creates a notification, the API stores it in PostgreSQL and dispatches a background task to Celery. Redis acts as the message broker, and a Celery worker retrieves and processes pending notification tasks.
+1. The client sends a notification request.
+2. FastAPI validates the request and saves the notification in PostgreSQL with `PENDING` status.
+3. A Celery task is dispatched with the notification ID.
+4. Redis acts as the message broker.
+5. A Celery worker retrieves the notification and processes delivery.
+6. The notification status is updated to `SENT` or `FAILED`.
 
-### Notification Lifecycle
-
-1. A client sends a notification creation request to the FastAPI application.
-2. The `NotificationService` validates and processes the request.
-3. The notification is saved in PostgreSQL with a `PENDING` status.
-4. After the database transaction is committed, a Celery task is dispatched with the notification ID.
-5. Redis temporarily holds the queued task.
-6. A Celery worker receives the task and retrieves the notification from PostgreSQL.
-7. The worker invokes the appropriate notification channel service.
-8. The notification delivery status is updated to `SENT` or `FAILED`.
-
-### System Architecture
-
-```text
-Router
-  |
-  v
-NotificationService
-  |
-  |-- Save notification
-  |
-  |-- Commit transaction
-  |
-  |-- Dispatch Celery task
-  |
-  v
-Return notification
-```
-
-### Why Redis and Celery?
-
-Sending emails directly inside an API request can increase response times and make the API dependent on the availability and response speed of external email providers.
-
-Celery moves this work into background workers.
-
-Redis acts as the message broker that transports tasks between the FastAPI application and Celery workers.
-
-This provides:
-
-- Faster API responses.
-- Independent background processing.
-- Task retry capabilities.
-- Separation between API handling and notification delivery.
-- The ability to scale workers independently of the API application.
+PostgreSQL remains the source of truth, while Redis handles task messaging.
 
 ## Project Structure
 
@@ -90,35 +49,15 @@ notification-microservice/
 │
 ├── app/
 │   ├── core/
-│   │   ├── config.py
-│   │   ├── database.py
-│   │   └── exceptions.py
-│   │
+│   ├── db/
 │   ├── notifications/
-│   │   ├── channels/
-│   │   │   └── email/
-│   │   │       ├── service.py
-│   │   │       └── provider.py
-│   │   │
-│   │   ├── models.py
-│   │   ├── schemas.py
-│   │   ├── repository.py
-│   │   ├── service.py
-│   │   └── routes.py
-│   │
+│   │   └── channels/
+│   │       └── email/
 │   ├── workers/
-│   │   ├── __init__.py
-│   │   ├── celery_app.py
-│   │   └── tasks.py
-│   │
 │   └── main.py
 │
 ├── tests/
-│   ├── notifications/
-│   └── ...
-│
 ├── migrations/
-│
 ├── .env.example
 ├── .gitignore
 ├── alembic.ini
@@ -133,219 +72,118 @@ notification-microservice/
 
 ### Prerequisites
 
-Make sure you have the following installed:
-
 - Docker Desktop
 
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/NEGiP-SAN/notification-service
+git clone https://github.com/NEGiP-SAN/notification-service.git
 cd notification-microservice
 ```
 
 ### 2. Configure Environment Variables
 
-Create a `.env.docker` file in the project root containing the environment variables required by the application.
+Create your local environment file:
 
-Configure your Redis connection URL:
-
-```env
-REDIS_URL=redis://redis:6379/0
+```bash
+cp .env.example .env
 ```
 
-Add your PostgreSQL connection URL and email provider configuration as well.
+Update the values in `.env` with your database, Redis, and SMTP credentials.
 
-**Important:** When running through Docker Compose, use the appropriate service hostname for container-to-container connections. For Redis, that hostname is `redis`.
-
-### 3. Build and Start the Services
-
-Run:
+### 3. Start the Services
 
 ```bash
 docker compose up --build -d
 ```
 
-This builds the application image and starts the following services:
+This starts:
 
-- **Backend:** Runs the FastAPI application.
-- **Redis:** Acts as the Celery message broker.
-- **Celery Worker:** Processes background notification tasks.
+- FastAPI backend
+- Celery worker
+- Redis
 
-Redis uses a Docker-managed volume to persist its data.
-
-### 4. Apply Database Migrations
-
-Run Alembic migrations inside the backend container:
+### 4. Run Database Migrations
 
 ```bash
 docker compose exec backend uv run alembic upgrade head
 ```
 
-### 5. Verify Running Services
-
-Check the status of your containers:
+### 5. Verify Services
 
 ```bash
 docker compose ps
 ```
 
-View backend logs:
+View logs:
 
 ```bash
 docker compose logs -f backend
-```
-
-View Celery worker logs:
-
-```bash
 docker compose logs -f celery_worker
-```
-
-View Redis logs:
-
-```bash
 docker compose logs -f redis
 ```
 
 ### 6. Access the API
 
-The API will be available at:
+- API: http://localhost:8080
+- Swagger documentation: http://localhost:8080/docs
 
-```text
-http://localhost:8080
-```
-
-Interactive API documentation:
-
-```text
-http://localhost:8080/docs
-```
-
-### 7. Stop the Services
-
-Stop and remove the containers:
+### 7. Stop Services
 
 ```bash
 docker compose down
 ```
 
-This preserves the Redis Docker volume.
-
-To also remove the associated Docker volumes:
+To remove containers and associated volumes:
 
 ```bash
 docker compose down -v
 ```
 
-**Note:** Removing the volumes permanently deletes their stored data.
+**Note:** Removing volumes also deletes their stored data.
 
-
-## Notification Processing
-
-### Notification Creation
-
-When a notification is created:
-
-- The notification is persisted in PostgreSQL.
-- Its initial status is set to `PENDING`.
-- The application dispatches a Celery task containing the notification ID.
-- The API returns without waiting for the email delivery process to finish.
-
-### Background Delivery
-
-The Celery worker:
-
-1. Receives the notification ID.
-2. Opens its own database session.
-3. Retrieves the notification from PostgreSQL.
-4. Updates its status to `PROCESSING`.
-5. Invokes the appropriate notification channel.
-6. Updates the notification status according to the delivery result.
-
-### Notification Statuses
+## Notification Statuses
 
 | Status | Description |
 |---|---|
-| PENDING | Notification has been created and is awaiting processing. |
-| PROCESSING | A worker is currently processing the notification. |
-| SENT | Notification has been successfully delivered. |
-| FAILED | Notification delivery has failed. |
+| PENDING | Waiting for processing |
+| PROCESSING | Currently being processed |
+| SENT | Successfully delivered |
+| FAILED | Delivery failed |
 
 ## Testing
 
-The project uses pytest for automated testing.
-
-Run the complete test suite:
+Run the test suite:
 
 ```bash
 uv run pytest
 ```
 
-Run tests with verbose output:
+Run with verbose output:
 
 ```bash
 uv run pytest -v
 ```
 
-Run a specific test module:
-
-```bash
-uv run pytest tests/notifications/
-```
-
-The tests cover areas such as:
-
-- Notification creation and validation.
-- Database operations.
-- Notification service logic.
-- Email delivery implementation.
-- API endpoint behaviour.
-- Background task processing.
+The tests cover API endpoints, business logic, database operations, email delivery, and background tasks.
 
 ## Design Considerations
 
-### Separation of Concerns
-
-The application follows a layered architecture:
-
-- **Routes:** Handle HTTP requests and responses.
-- **Schemas:** Validate incoming and outgoing data.
-- **Services:** Implement business logic.
-- **Repositories:** Handle database operations.
-- **Models:** Define database entities.
-- **Workers:** Execute background tasks.
-- **Channels:** Encapsulate channel-specific delivery logic.
-
-### Database and Background Processing
-
-PostgreSQL remains the source of truth for notification records and delivery statuses.
-
-Redis is used as a message broker rather than as the primary notification database.
-
-Celery workers use independent database sessions instead of sharing sessions with FastAPI requests.
-
-### Extensibility
-
-The channel-based architecture allows additional notification channels to be introduced without putting channel-specific delivery logic inside the main notification management service.
-
-Potential extensions include:
-
-- SMS notifications.
-- Push notifications.
-- Additional email providers.
+- **Layered architecture:** Separates routes, schemas, services, repositories, and models.
+- **Independent workers:** Celery workers use their own database sessions.
+- **Persistent storage:** PostgreSQL stores notification records and delivery statuses.
+- **Extensible channels:** New delivery channels can be added without changing the core notification logic.
 
 ## Future Improvements
 
-- Implement a transactional outbox pattern for reliable task publishing.
-- Improve idempotency to prevent duplicate notification delivery.
-- Add exponential backoff for failed delivery attempts.
-- Implement dead-letter handling for repeatedly failing tasks.
-- Add task monitoring and observability.
-- Add support for additional notification channels.
-- Implement rate limiting and delivery throttling.
-- Add authentication and authorization for service-to-service communication.
+- Transactional outbox pattern.
+- Improved idempotency.
+- Exponential retry backoff.
+- Dead-letter handling.
+- Task monitoring and observability.
+- SMS and push notification support.
+- Rate limiting and delivery throttling.
 
 ## License
 
-This project is developed for learning and portfolio purposes.
+Developed for learning and portfolio purposes.
