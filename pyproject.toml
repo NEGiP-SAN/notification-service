@@ -12,6 +12,7 @@ dependencies = [
     "psycopg[binary]>=3.3.6",
     "python-json-logger>=4.2.0",
     "sqlalchemy[asyncio]>=2.1.4",
+    "twilio>=9.14.0",
 ]
 
 [dependency-groups]

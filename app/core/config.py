@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     mail_from: str = "noreply@example.com"
     mail_use_tls: bool = True
 
+    twilio_account_sid: str
+    twilio_auth_token: SecretStr
+    twilio_phone_number: str
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
