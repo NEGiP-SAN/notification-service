@@ -6,6 +6,7 @@ A backend notification microservice built with **FastAPI** that handles notifica
 
 - Create and manage notifications through REST APIs.
 - Send emails asynchronously using Celery workers.
+- Send SMS notifications using the Twilio API.
 - Store notification records and delivery statuses in PostgreSQL.
 - Retry failed background tasks.
 - Support a modular, channel-based delivery architecture.
@@ -26,6 +27,7 @@ A backend notification microservice built with **FastAPI** that handles notifica
 | Redis | Message broker |
 | Celery | Background task processing |
 | aiosmtplib | Asynchronous SMTP email delivery |
+| Twilio Python SDK | SMS delivery |
 | Pytest | Automated testing |
 | uv | Dependency management |
 
@@ -37,8 +39,11 @@ The application separates API requests from notification delivery.
 2. FastAPI validates the request and saves the notification in PostgreSQL with `PENDING` status.
 3. A Celery task is dispatched with the notification ID.
 4. Redis acts as the message broker.
-5. A Celery worker retrieves the notification and processes delivery.
-6. The notification status is updated to `SENT` or `FAILED`.
+5. A Celery worker retrieves the notification and processes delivery through the appropriate channel service.
+6. The channel service communicates with the corresponding provider:
+   - **Email:** SMTP using aiosmtplib.
+   - **SMS:** Twilio API.
+7. The notification status is updated to `SENT` or `FAILED`.
 
 PostgreSQL remains the source of truth, while Redis handles task messaging.
 
@@ -51,9 +56,27 @@ notification-microservice/
 │   ├── core/
 │   ├── db/
 │   ├── notifications/
-│   │   └── channels/
-│   │       └── email/
+│   │   ├── channels/
+│   │   │   ├── email/
+│   │   │   │   ├── __init__.py
+│   │   │   │   ├── provider.py
+│   │   │   │   └── service.py
+│   │   │   │
+│   │   │   └── sms/
+│   │   │       ├── __init__.py
+│   │   │       ├── provider.py
+│   │   │       └── service.py
+│   │   │
+│   │   ├── models.py
+│   │   ├── repository.py
+│   │   ├── schemas.py
+│   │   └── service.py
+│   │
 │   ├── workers/
+│   │   ├── celery_app.py
+│   │   ├── database.py
+│   │   └── tasks.py
+│   │
 │   └── main.py
 │
 ├── tests/
@@ -72,7 +95,11 @@ notification-microservice/
 
 ### Prerequisites
 
+- Python
+- uv
 - Docker Desktop
+- Twilio account (for SMS delivery)
+- SMTP credentials (for email delivery)
 
 ### 1. Clone the Repository
 
@@ -89,7 +116,35 @@ Create your local environment file:
 cp .env.example .env
 ```
 
-Update the values in `.env` with your database, Redis, and SMTP credentials.
+Update the values in `.env` with your database, Redis, SMTP, and Twilio credentials.
+
+Example:
+
+```env
+# Database
+DATABASE_URL=postgresql+asyncpg://user:password@db:5432/notifications
+
+# Redis
+REDIS_URL=redis://redis:6379/0
+
+# Email Configuration
+MAIL_SERVER=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=your_email@example.com
+MAIL_PASSWORD=your_email_password
+MAIL_FROM=your_email@example.com
+MAIL_USE_TLS=true
+
+# Twilio SMS Configuration
+TWILIO_ACCOUNT_SID=your_account_sid
+TWILIO_AUTH_TOKEN=your_auth_token
+TWILIO_PHONE_NUMBER=+1234567890
+```
+
+**Important:**
+- Replace all example values with your actual credentials.
+- Twilio credentials are required only when using SMS delivery.
+- Phone numbers should use international E.164 format (for example, `+919876543210`).
 
 ### 3. Start the Services
 
@@ -142,14 +197,27 @@ docker compose down -v
 
 **Note:** Removing volumes also deletes their stored data.
 
+## Notification Channels
+
+The service currently supports the following delivery channels:
+
+| Channel | Provider | Delivery Method |
+|---|---|---|
+| EMAIL | SMTP | aiosmtplib |
+| SMS | Twilio | Twilio Python SDK |
+
+Each channel has its own provider and service implementation, keeping delivery logic independent and making it easier to introduce additional notification channels.
+
 ## Notification Statuses
 
 | Status | Description |
 |---|---|
 | PENDING | Waiting for processing |
 | PROCESSING | Currently being processed |
-| SENT | Successfully delivered |
+| SENT | Successfully accepted by the delivery provider |
 | FAILED | Delivery failed |
+
+**Note:** For SMS, a successful Twilio API response indicates that the message was accepted for processing. It does not necessarily mean that the recipient has received it. Actual delivery tracking can be implemented using Twilio status callbacks.
 
 ## Testing
 
@@ -165,23 +233,36 @@ Run with verbose output:
 uv run pytest -v
 ```
 
-The tests cover API endpoints, business logic, database operations, email delivery, and background tasks.
+The tests cover:
+
+- API endpoints
+- Business logic
+- Database operations
+- Email delivery
+- SMS delivery
+- Background tasks
+
+External email and SMS providers should be mocked during automated tests to avoid sending actual messages.
 
 ## Design Considerations
 
 - **Layered architecture:** Separates routes, schemas, services, repositories, and models.
 - **Independent workers:** Celery workers use their own database sessions.
 - **Persistent storage:** PostgreSQL stores notification records and delivery statuses.
-- **Extensible channels:** New delivery channels can be added without changing the core notification logic.
+- **Asynchronous delivery:** Redis and Celery handle background notification processing.
+- **Provider abstraction:** Each channel communicates with its external provider through a dedicated provider class.
+- **Extensible channels:** New delivery channels can be added without significantly changing the core notification logic.
 
 ## Future Improvements
 
+- Push notification support.
+- In-app notification delivery.
 - Transactional outbox pattern.
 - Improved idempotency.
 - Exponential retry backoff.
 - Dead-letter handling.
 - Task monitoring and observability.
-- SMS and push notification support.
+- SMS delivery-status callbacks.
 - Rate limiting and delivery throttling.
 
 ## License
