@@ -28,7 +28,7 @@ router = APIRouter(
 )
 
 
-def get_notification_service(
+async def get_notification_service(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> NotificationService:
     return NotificationService(session)
