@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotificationNotFoundError
 from app.notifications.channels.email.service import EmailService
+from app.notifications.channels.sms.service import SMSService
 from app.notifications.models import (
     Notification,
     NotificationChannel,
@@ -21,13 +22,16 @@ class NotificationService:
         self.repo = NotificationRepository(session)
 
         self.email_service = EmailService()
-        # self.sms_service = SMSService()
+        self.sms_service = SMSService()
         # self.push_service = PushService()
         # self.in_app_service = InAppService()
 
     async def dispatch(self, notification: Notification):
         if notification.channel == NotificationChannel.EMAIL:
             await self.email_service.send(notification)
+
+        elif notification.channel == NotificationChannel.SMS:
+            await self.sms_service.send(notification)
 
     async def create_notification(
         self,
