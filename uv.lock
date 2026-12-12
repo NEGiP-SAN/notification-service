@@ -1449,7 +1449,7 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.6" },
     { name = "python-json-logger", specifier = ">=4.2.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.4" },
-    { name = "twilio" },
+    { name = "twilio", specifier = ">=9.14.0" },
 ]
 
 [package.metadata.requires-dev]
