@@ -1,12 +1,13 @@
 import logging
 
+from app.notifications.channels.base import BaseNotificationService
 from app.notifications.channels.sms.provider import SMSProvider
 from app.notifications.models import Notification
 
 logger = logging.getLogger(__name__)
 
 
-class SMSService:
+class SMSService(BaseNotificationService):
     def __init__(self, provider: SMSProvider | None = None):
         self.provider = provider or SMSProvider()
 

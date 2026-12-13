@@ -1,12 +1,13 @@
 import logging
 
+from app.notifications.channels.base import BaseNotificationService
 from app.notifications.channels.email.provider import EmailProvider
 from app.notifications.models import Notification
 
 logger = logging.getLogger(__name__)
 
 
-class EmailService:
+class EmailService(BaseNotificationService):
     def __init__(self, provider: EmailProvider | None = None):
         self.provider = provider or EmailProvider()
 
