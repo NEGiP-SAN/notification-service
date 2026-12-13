@@ -30,7 +30,7 @@ async def test_dispatch_email_success(
     mock_send = AsyncMock()
 
     monkeypatch.setattr(
-        service.email_service,
+        service.channel_services[NotificationChannel.EMAIL],
         "send",
         mock_send,
     )
@@ -58,7 +58,7 @@ async def test_dispatch_email_failure(
         side_effect=SMTPException("SMTP Error"),
     )
     monkeypatch.setattr(
-        service.email_service,
+        service.channel_services[NotificationChannel.EMAIL],
         "send",
         mock_send,
     )
@@ -114,7 +114,7 @@ async def test_create_notification_rolls_back_on_failure(
 
     mock_send = AsyncMock()
     monkeypatch.setattr(
-        service.email_service,
+        service.channel_services[NotificationChannel.EMAIL],
         "send",
         mock_send,
     )

@@ -3,12 +3,8 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotificationNotFoundError
-from app.notifications.channels.email.service import EmailService
-from app.notifications.channels.sms.service import SMSService
-from app.notifications.models import (
-    Notification,
-    NotificationChannel,
-)
+from app.notifications.channels.registry import get_notification_services
+from app.notifications.models import Notification
 from app.notifications.repository import NotificationRepository
 from app.notifications.schemas import NotificationCreate
 # from app.workers.celery_app import celery_app
@@ -19,19 +15,13 @@ logger = logging.getLogger(__name__)
 class NotificationService:
     def __init__(self, session: AsyncSession):
         self.session = session
+        self.channel_services = get_notification_services()
         self.repo = NotificationRepository(session)
 
-        self.email_service = EmailService()
-        self.sms_service = SMSService()
-        # self.push_service = PushService()
-        # self.in_app_service = InAppService()
-
     async def dispatch(self, notification: Notification):
-        if notification.channel == NotificationChannel.EMAIL:
-            await self.email_service.send(notification)
+        service = self.channel_services.get(notification.channel)
 
-        elif notification.channel == NotificationChannel.SMS:
-            await self.sms_service.send(notification)
+        await service.send(notification)
 
     async def create_notification(
         self,
