@@ -21,18 +21,14 @@ from tests.helpers import (
 
 
 @pytest.mark.anyio
-async def test_dispatch_email_success(
-    db_session,
-    monkeypatch,
-):
-    service = NotificationService(db_session)
+async def test_dispatch_email_success(db_session):
+    mock_email_service = AsyncMock()
 
-    mock_send = AsyncMock()
-
-    monkeypatch.setattr(
-        service.channel_services[NotificationChannel.EMAIL],
-        "send",
-        mock_send,
+    service = NotificationService(
+        db_session,
+        channel_services={
+            NotificationChannel.EMAIL: mock_email_service,
+        },
     )
 
     notification = await create_notification(
@@ -44,23 +40,20 @@ async def test_dispatch_email_success(
 
     await service.dispatch(notification)
 
-    mock_send.assert_awaited_once_with(notification)
+    mock_email_service.send.assert_awaited_once_with(notification)
 
 
 @pytest.mark.anyio
-async def test_dispatch_email_failure(
-    db_session,
-    monkeypatch,
-):
-    service = NotificationService(db_session)
+async def test_dispatch_email_failure(db_session):
+    mock_email_service = AsyncMock()
 
-    mock_send = AsyncMock(
-        side_effect=SMTPException("SMTP Error"),
-    )
-    monkeypatch.setattr(
-        service.channel_services[NotificationChannel.EMAIL],
-        "send",
-        mock_send,
+    mock_email_service.send.side_effect = SMTPException("SMTP Error")
+
+    service = NotificationService(
+        db_session,
+        channel_services={
+            NotificationChannel.EMAIL: mock_email_service,
+        },
     )
 
     notification = await create_notification(
@@ -73,7 +66,7 @@ async def test_dispatch_email_failure(
     with pytest.raises(SMTPException, match="SMTP Error"):
         await service.dispatch(notification)
 
-    mock_send.assert_awaited_once_with(notification)
+    mock_email_service.send.assert_awaited_once_with(notification)
 
 
 # =====================================================
@@ -83,7 +76,10 @@ async def test_dispatch_email_failure(
 
 @pytest.mark.anyio
 async def test_create_notification_success(db_session):
-    service = NotificationService(db_session)
+    service = NotificationService(
+        db_session,
+        channel_services={},
+    )
 
     data = make_notification_data(
         recipient="test-user",
@@ -103,20 +99,14 @@ async def test_create_notification_success(db_session):
 
 
 @pytest.mark.anyio
-async def test_create_notification_rolls_back_on_failure(
-    monkeypatch,
-):
+async def test_create_notification_rolls_back_on_failure():
     # spec restricts a mock to attributes
     # and methods available on a particular class
     session = AsyncMock(spec=AsyncSession)
 
-    service = NotificationService(session)
-
-    mock_send = AsyncMock()
-    monkeypatch.setattr(
-        service.channel_services[NotificationChannel.EMAIL],
-        "send",
-        mock_send,
+    service = NotificationService(
+        session,
+        channel_services={},
     )
 
     # side_effect tells a mock what to do when it is called
@@ -134,8 +124,6 @@ async def test_create_notification_rolls_back_on_failure(
     session.rollback.assert_awaited_once()
     session.commit.assert_not_awaited()
 
-    mock_send.assert_not_awaited()
-
 
 # =====================================================
 #  Get Notification by ID Service Tests
@@ -146,7 +134,10 @@ async def test_create_notification_rolls_back_on_failure(
 async def test_get_notification_success(
     db_session,
 ):
-    service = NotificationService(db_session)
+    service = NotificationService(
+        db_session,
+        channel_services={},
+    )
 
     data = await create_notification(
         session=db_session,
@@ -165,7 +156,10 @@ async def test_get_notification_success(
 
 @pytest.mark.anyio
 async def test_get_notification_failure(db_session):
-    service = NotificationService(db_session)
+    service = NotificationService(
+        db_session,
+        channel_services={},
+    )
 
     with pytest.raises(NotificationNotFoundError):
         await service.get_notification(3)
@@ -178,7 +172,10 @@ async def test_get_notification_failure(db_session):
 
 @pytest.mark.anyio
 async def test_list_notifications_success(db_session):
-    service = NotificationService(db_session)
+    service = NotificationService(
+        db_session,
+        channel_services={},
+    )
 
     notification1 = await create_notification(
         db_session,
@@ -218,7 +215,10 @@ async def test_list_notifications_success(db_session):
 
 @pytest.mark.anyio
 async def test_list_notifications_failure(db_session):
-    service = NotificationService(db_session)
+    service = NotificationService(
+        db_session,
+        channel_services={},
+    )
 
     notifications = await service.list_notifications(
         recipient="random-user",
@@ -235,10 +235,11 @@ async def test_list_notifications_failure(db_session):
 
 
 @pytest.mark.anyio
-async def test_mark_as_read_success(
-    db_session,
-):
-    service = NotificationService(db_session)
+async def test_mark_as_read_success(db_session):
+    service = NotificationService(
+        db_session,
+        channel_services={},
+    )
 
     notification = await create_notification(
         db_session,
@@ -261,7 +262,10 @@ async def test_mark_as_read_success(
 async def test_mark_as_read_notification_not_found(
     db_session,
 ):
-    service = NotificationService(db_session)
+    service = NotificationService(
+        db_session,
+        channel_services={},
+    )
 
     with pytest.raises(NotificationNotFoundError):
         await service.mark_as_read(notification_id=3)
@@ -272,7 +276,10 @@ async def test_mark_as_read_rolls_back_on_failure(
     db_session,
 ):
     session = AsyncMock(spec=AsyncSession)
-    service = NotificationService(session)
+    service = NotificationService(
+        session,
+        channel_services={},
+    )
 
     service.repo.mark_as_read = AsyncMock(
         side_effect=RuntimeError("Database error"),

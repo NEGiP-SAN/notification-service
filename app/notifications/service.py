@@ -13,9 +13,17 @@ logger = logging.getLogger(__name__)
 
 
 class NotificationService:
-    def __init__(self, session: AsyncSession):
+    def __init__(
+        self,
+        session: AsyncSession,
+        channel_services: dict | None = None,
+    ):
         self.session = session
-        self.channel_services = get_notification_services()
+        self.channel_services = (
+            channel_services
+            if channel_services is not None
+            else get_notification_services()
+        )
         self.repo = NotificationRepository(session)
 
     async def dispatch(self, notification: Notification):
